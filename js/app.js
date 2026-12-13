@@ -1,5 +1,6 @@
 {
 const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const app = $('#app');
 const trap = $('#trap');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -9,20 +10,27 @@ const isLetter = c => /\p{L}/u.test(c);
 const pad2 = n => String(n).padStart(2, '0');
 const levelImg = n => `img/level-${pad2(n)}.jpg`;
 const SKULL_PATH = 'M12 2C6.6 2 3 5.7 3 10.3c0 2.6 1.2 4.5 3 5.6V19c0 .6.4 1 1 1h2v-2.2h2V20h2v-2.2h2V20h2c.6 0 1-.4 1-1v-3.1c1.8-1.1 3-3 3-5.6C21 5.7 17.4 2 12 2Zm-3.4 11.2a2.1 2.1 0 1 1 0-4.2 2.1 2.1 0 0 1 0 4.2Zm6.8 0a2.1 2.1 0 1 1 0-4.2 2.1 2.1 0 0 1 0 4.2Z';
-const skulls = n => `<span class="sk" aria-label="${n} ze 3 lebek">${[1,2,3].map(i => `<svg viewBox="0 0 24 24" class="${i <= n ? 'on' : ''}"><path d="${SKULL_PATH}"/></svg>`).join('')}</span>`;
-const FC = {pinky:'#a77ae6', ring:'#4f9be3', middle:'#3fc08a', index:'#eaa53b', thumb:'#9097a0'};
-const fColor = f => FC[FINGERS[f].type];
+const skulls = n => `<span class="sk" role="img" aria-label="${n} of 3 skulls">${[1,2,3].map(i => `<svg viewBox="0 0 24 24" class="${i <= n ? 'on' : ''}"><path d="${SKULL_PATH}"/></svg>`).join('')}</span>`;
 const ORDER = ['lp','lr','lm','li','th','ri','rm','rr','rp'];
 const HOME = {lp:'A', lr:'S', lm:'D', li:'F', ri:'J', rm:'K', rr:'L', rp:'Ů', th:'␣'};
-const WORDS = [...new Set(CZ_WORDS)];
+const WORDS = {cz: [...new Set(CZ_WORDS)], en: [...new Set(EN_WORDS)]};
+const FWORDS = [10, 25, 50, 100], FTIME = [15, 30, 60, 120];
+const LANG_NAME = {cz: 'Czech', en: 'English'};
+/* chart colours, checked for colour blindness on the dark card surface */
+const C_WPM = '#c98a14', C_RAW = '#5b93d8', C_ERR = '#e93c50', C_SURF = '#1b1113';
 
-/* ---------- uložení ---------- */
+/* ---------- saved progress ---------- */
 const STORE_KEY = 'type-or-die-v1';
-const store = {lessons:{}, free:{}, mute:false, lang:'cz', len:'mid'};
+const store = {lessons:{}, free:{}, mute:false, lang:'cz', fmode:'words', fwords:25, ftime:30};
 try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && typeof s === 'object') Object.assign(store, s); } catch (e) {}
+if (!LANG_NAME[store.lang]) store.lang = 'cz';
+if (store.fmode !== 'time') store.fmode = 'words';
+if (!FWORDS.includes(store.fwords)) store.fwords = 25;
+if (!FTIME.includes(store.ftime)) store.ftime = 30;
+if (!store.free || typeof store.free !== 'object') store.free = {};
 const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) {} };
 
-/* ---------- zvuk ---------- */
+/* ---------- sound ---------- */
 let ac = null;
 function audio() {
   if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
@@ -44,11 +52,23 @@ const sClick = () => tone(1500 + Math.random() * 400, 0.025, 'square', 0.02);
 const sErr = () => tone(150, 0.22, 'sawtooth', 0.1, 45);
 const sWin = () => [392, 494, 587, 784].forEach((f, i) => setTimeout(() => tone(f, 0.28, 'triangle', 0.1), i * 110));
 const muteBtn = $('#mute');
-function paintMute() { muteBtn.textContent = store.mute ? 'Zvuk vyp.' : 'Zvuk zap.'; muteBtn.setAttribute('aria-pressed', String(store.mute)); }
+function paintMute() { muteBtn.textContent = store.mute ? 'Sound off' : 'Sound on'; muteBtn.setAttribute('aria-pressed', String(store.mute)); }
 muteBtn.addEventListener('click', () => { store.mute = !store.mute; save(); paintMute(); if (!store.mute) audio(); });
 paintMute();
 
-/* ---------- klávesnice a ruce ---------- */
+/* ---------- text language (one switch for lessons and free typing) ---------- */
+let onLang = null;
+function paintLang() { $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === store.lang))); }
+document.addEventListener('mousedown', e => { if (e.target.closest('[data-keep]') && S && !S.done) e.preventDefault(); });
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-lang]');
+  if (!b || b.dataset.lang === store.lang) return;
+  store.lang = b.dataset.lang; save(); paintLang();
+  if (onLang) onLang();
+});
+paintLang();
+
+/* ---------- keyboard ---------- */
 const MODS = new Set(['tab','caps','ent','ent2','glb','ctl','opt','cmd','cmd2','opt2','arr','bksp','shl','shr']);
 function keyLabel(k) {
   if (k.id === 'sp') return '';
@@ -57,52 +77,48 @@ function keyLabel(k) {
   return `<s>${esc(k.shift)}</s><b>${esc(k.base)}</b>`;
 }
 function kbHTML(extra) {
-  return `<div class="kb ${extra || ''}" id="kb">${ROWS.map(r => `<div class="row">${r.map(([id]) => {
+  return `<div class="kb ${extra || ''}" id="kb" aria-hidden="true">${ROWS.map(r => `<div class="row">${r.map(([id]) => {
     const k = KEYS[id];
-    const cls = 'k' + (MODS.has(id) ? ' mod' : '') + (id === 'f' || id === 'j' ? ' bump' : '');
-    return `<div class="${cls}" data-k="${id}" style="--w:${k.w};--fc:${fColor(k.f)}">${keyLabel(k)}</div>`;
+    const cls = 'k' + (MODS.has(id) ? ' mod' : '') + (id === 'f' || id === 'j' ? ' bump' : '') + (id === 'sp' ? ' space' : '');
+    return `<div class="${cls}" data-k="${id}" style="--w:${k.w}">${keyLabel(k)}</div>`;
   }).join('')}</div>`).join('')}</div>`;
 }
 function mark(cls, ids) {
   const kb = $('#kb'); if (!kb) return;
-  kb.querySelectorAll('.' + cls).forEach(e => e.classList.remove(cls));
-  for (const id of ids) { const e = kb.querySelector(`[data-k="${id}"]`); if (e) e.classList.add(cls); }
+  $$('.' + cls, kb).forEach(e => e.classList.remove(cls));
+  for (const id of ids) { const e = $(`[data-k="${id}"]`, kb); if (e) e.classList.add(cls); }
+}
+/* next key: yellow, with a bubble above it that names the finger */
+function markNext(ids) {
+  const kb = $('#kb'); if (!kb) return;
+  $$('.next', kb).forEach(e => { e.classList.remove('next'); e.removeAttribute('data-tip'); });
+  for (const id of ids) {
+    const e = $(`[data-k="${id}"]`, kb);
+    if (e) { e.classList.add('next'); e.dataset.tip = FINGERS[KEYS[id].f].short; }
+  }
 }
 
-const HAND = [
-  {t:'pinky', x:14, y:84, w:26, h:92},
-  {t:'ring', x:46, y:50, w:28, h:126},
-  {t:'middle', x:80, y:38, w:28, h:138},
-  {t:'index', x:114, y:56, w:28, h:120}
-];
+/* ---------- hands: one picture of a left hand, mirrored for the right ---------- */
+/* fingertip centres in % of img/hand.png (left hand) */
+const HAND_TIPS = {pinky:[4.5, 24.5], ring:[26, 9.5], middle:[46.5, 4], index:[72, 13], thumb:[93.5, 54.5]};
 const fid = (side, t) => t === 'thumb' ? 'th' : (side === 'L' ? 'l' : 'r') + t[0];
-function handSVG(side, labels, active) {
-  const mir = x => side === 'L' ? x : 215 - x;
-  let s = `<svg viewBox="0 0 215 215" aria-hidden="true"><g${side === 'R' ? ' transform="translate(215 0) scale(-1 1)"' : ''}>`;
-  s += `<rect class="palm" x="12" y="128" width="138" height="80" rx="36"/>`;
-  for (const f of HAND) {
-    const on = active.has(fid(side, f.t)) ? ' on' : '';
-    s += `<rect class="fg${on}" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="${f.w / 2}" style="--fc:${FC[f.t]}"/>`;
-    s += `<circle class="tip${on}" cx="${f.x + f.w / 2}" cy="${f.y + f.w / 2}" r="${f.w / 2 - 5}" style="--fc:${FC[f.t]}"/>`;
-  }
-  const thOn = active.has('th') ? ' on' : '';
-  s += `<g transform="rotate(55 140 192)"><rect class="fg${thOn}" x="127" y="110" width="26" height="86" rx="13" style="--fc:${FC.thumb}"/><circle class="tip${thOn}" cx="140" cy="123" r="8" style="--fc:${FC.thumb}"/></g></g>`;
-  for (const f of HAND) {
-    const id = fid(side, f.t);
-    if (labels[id]) s += `<text x="${mir(f.x + f.w / 2)}" y="${f.y - 10}" class="${active.has(id) ? 'on' : ''}">${esc(labels[id])}</text>`;
-  }
-  if (labels.th) s += `<text x="${mir(196)}" y="132" class="${thOn.trim()}">${esc(labels.th)}</text>`;
-  return s + '</svg>';
+function handHTML(side) {
+  return `<div class="hand ${side === 'L' ? 'left' : 'right'}" aria-hidden="true"><img src="img/hand.png" alt="" draggable="false">${Object.entries(HAND_TIPS).map(([t, [x, y]]) => {
+    const f = fid(side, t);
+    return `<span class="dot" data-f="${f}" style="left:${side === 'L' ? x : 100 - x}%;top:${y}%">${esc(HOME[f])}</span>`;
+  }).join('')}</div>`;
 }
 function paintHands(labels, active) {
-  const l = $('#hl'), r = $('#hr');
-  if (l) l.innerHTML = `<div class="hand">${handSVG('L', labels, active)}</div>`;
-  if (r) r.innerHTML = `<div class="hand">${handSVG('R', labels, active)}</div>`;
+  $$('.hand .dot').forEach(d => {
+    const f = d.dataset.f;
+    d.textContent = labels[f] || '';
+    d.classList.toggle('on', active.has(f));
+  });
 }
-const boardHTML = extra => `<section class="board"><div class="hand-l" id="hl"></div><div class="kbw">${kbHTML(extra)}</div><div class="hand-r" id="hr"></div></section>`;
+const boardHTML = extra => `<section class="board"><div class="hand-l">${handHTML('L')}</div><div class="kbw">${kbHTML(extra)}</div><div class="hand-r">${handHTML('R')}</div></section>`;
 
-/* ---------- lekce: znaky, prsty, generátor ---------- */
-const disp = c => c === ' ' ? 'mezerník' : c.toUpperCase();
+/* ---------- lessons: characters, fingers, drill generator ---------- */
+const disp = c => c === ' ' ? 'Space' : c.toUpperCase();
 function keysOf(chars) {
   const out = new Set();
   for (const c of chars) {
@@ -112,6 +128,7 @@ function keysOf(chars) {
   return out;
 }
 const lessonChars = l => l.n <= 3 ? l.pool : l.chars;
+const lessonLang = l => l.czOnly ? 'cz' : store.lang;
 function allowedFor(l) { return (l.pool && l.n <= 3 ? l.pool : learnedUpTo(l.n)) + (l.extra || ''); }
 function fingerRows(l) {
   const m = {};
@@ -120,8 +137,8 @@ function fingerRows(l) {
     const k = st[st.length - 1].key;
     (m[KEYS[k].f] = m[KEYS[k].f] || []).push(disp(c));
   }
-  if (l.n <= 3) m.th = ['mezerník'];
-  if (l.n === 12) { m.lp = ['levý Shift', ...(m.lp || [])]; m.rp = ['pravý Shift', ...(m.rp || [])]; }
+  if (l.n <= 3) m.th = ['Space'];
+  if (l.n === 12) { m.lp = ['Left Shift', ...(m.lp || [])]; m.rp = ['Right Shift', ...(m.rp || [])]; }
   return ORDER.filter(f => m[f]).map(f => [f, m[f]]);
 }
 
@@ -136,7 +153,7 @@ function makeDrill(l) {
   const set = new Set([...allowed].filter(isLetter));
   const letters = [...set].filter(c => !(l.extra || '').includes(c));
   const fresh = [...(l.chars || '')].filter(isLetter);
-  const pool = WORDS.filter(w => [...w].every(c => set.has(c)));
+  const pool = WORDS[lessonLang(l)].filter(w => [...w].every(c => set.has(c)));
   const freshPool = fresh.length ? pool.filter(w => [...w].some(c => fresh.includes(c))) : pool;
   const share = pool.length >= 40 ? 0.65 : pool.length >= 10 ? 0.35 : 0;
   const out = [];
@@ -159,7 +176,7 @@ function makeDrill(l) {
     if (hasDot) out[out.length - 1] += '.';
   }
   if (l.caps) {
-    /* Velké Č, Ř, Á… jdou jen přes mrtvou klávesu, to umí až lekce 14. */
+    /* Capital Č, Ř, Á… need the dead key, which only lesson 14 teaches. */
     const canCap = w => l.n >= 14 || (stepsFor(w[0].toUpperCase()) || []).length === 1;
     const capPool = pool.filter(canCap);
     for (let i = 0; i < out.length; i++) {
@@ -174,33 +191,40 @@ function makeDrill(l) {
   return out.join(' ');
 }
 
-/* ---------- psací engine ---------- */
+/* ---------- typing engine ---------- */
 let S = null, tick = 0;
 function textHTML(chars) {
-  let html = '', i = 0, word = '';
+  let html = '', word = '';
   for (const c of chars) {
     word += `<i${c === ' ' ? ' class="sp"' : ''}>${esc(c)}</i>`;
-    i++;
     if (c === ' ') { html += `<span class="w">${word}</span>`; word = ''; }
   }
   if (word) html += `<span class="w">${word}</span>`;
   return html;
 }
+/* opts: text, onDone(result), limit (seconds, time mode), more() (more text for time mode) */
 function startPlay(opts) {
   stopPlay();
-  S = Object.assign({pos:0, errs:0, ok:0, t0:0, t1:0, bad:new Set(), twin:0, done:false, composing:false}, opts);
+  $$('.modal').forEach(m => m.remove());
+  S = Object.assign({pos:0, errs:0, ok:0, t0:0, t1:0, bad:new Set(), twin:0, done:false, composing:false, log:[]}, opts);
   S.chars = [...S.text];
   const tb = $('#tb');
   tb.innerHTML = textHTML(S.chars);
-  tb.classList.toggle('short', S.chars.length < 140);
+  tb.classList.toggle('short', !S.limit && S.chars.length < 140);
   S.spans = [...tb.querySelectorAll('i')];
   S.spans[0].classList.add('cur');
   tb.scrollTop = 0;
-  $('#warn').hidden = true;
+  warn('');
   showNext(); hud();
-  tick = setInterval(hud, 250);
+  tick = setInterval(hud, S.limit ? 100 : 250);
 }
 function stopPlay() { clearInterval(tick); S = null; trap.blur(); }
+function moreText() {
+  const add = [...S.more()];
+  $('#tb').insertAdjacentHTML('beforeend', textHTML(add));
+  S.chars.push(...add);
+  S.spans = [...$('#tb').querySelectorAll('i')];
+}
 function focusTrap() {
   trap.value = '';
   try { trap.focus({preventScroll: true}); } catch (e) { trap.focus(); }
@@ -217,27 +241,33 @@ function flush() {
   if (!S || S.done) return;
   for (const c of v) typeChar(c);
 }
+const elapsed = () => S.t0 ? (performance.now() - S.t0) / 1000 : 0;
 function typeChar(c) {
   if (c === '\n' || c === '\r' || c === '\t' || S.done) return;
   if (!S.t0) S.t0 = performance.now();
+  if (S.limit && elapsed() >= S.limit) return finish();
   const exp = S.chars[S.pos];
   const span = S.spans[S.pos];
-  if (c === exp || (c === ' ' && exp === ' ')) {
+  const t = performance.now() - S.t0;
+  if (c === exp) {
     S.ok++;
+    S.log.push({t, ok:true, ch:exp});
     span.classList.remove('cur', 'bad', 'shake');
     span.classList.add(S.bad.has(S.pos) ? 'fix' : 'ok');
     S.pos++;
     sClick();
+    if (S.limit && S.chars.length - S.pos < 200) moreText();
     if (S.pos >= S.chars.length) return finish();
     S.spans[S.pos].classList.add('cur');
     scrollCur();
   } else {
     S.errs++;
+    S.log.push({t, ok:false, ch:exp});
     S.bad.add(S.pos);
     span.classList.remove('shake'); void span.offsetWidth; span.classList.add('bad', 'shake');
     sErr();
     const fl = $('#flash'); fl.classList.add('on'); setTimeout(() => fl.classList.remove('on'), 60);
-    if (QWERTY_TWIN[exp] === c && ++S.twin >= 2) warn('Vypadá to na anglickou klávesnici. Přepni na Češtinu: klávesa glóbus (vlevo dole) nebo Ctrl + mezerník.');
+    if (QWERTY_TWIN[exp] === c && ++S.twin >= 2) warn('Looks like the English keyboard layout is on. Switch to Czech: globe key (bottom left) or Ctrl + Space.');
   }
   showNext(); hud();
 }
@@ -248,25 +278,34 @@ function scrollCur() {
   const lh = c.offsetHeight || 40;
   tb.scrollTop = Math.max(0, c.offsetTop - 14 - lh);
 }
+const deadName = shift => shift ? 'ˇ' : '´';
 function showNext() {
   const hint = $('#hint'); if (!S || !hint) return;
   const ch = S.chars[S.pos];
   const steps = ch == null ? null : stepsFor(ch);
-  if (!steps) { mark('next', []); hint.innerHTML = ''; paintHands(HOME, new Set()); return; }
+  if (!steps) { markNext([]); hint.innerHTML = ''; paintHands(HOME, new Set()); return; }
   const step = steps[S.composing && steps.length > 1 ? 1 : 0];
   const ids = [step.key];
-  const active = new Set([KEYS[step.key].f]);
-  if (step.shift) { const sh = shiftKeyFor(step.key); ids.push(sh); active.add(KEYS[sh].f); }
-  mark('next', ids);
   const f = KEYS[step.key].f;
+  const active = new Set([f]);
+  let sh = null;
+  if (step.shift) { sh = shiftKeyFor(step.key); ids.push(sh); active.add(KEYS[sh].f); }
+  markNext(ids);
   const labels = Object.assign({}, HOME);
-  labels[f] = step.key === 'sp' ? '␣' : (step.key === 'dead' ? (step.shift ? 'ˇ' : '´') : disp(KEYS[step.key].base));
-  if (step.shift) labels[KEYS[shiftKeyFor(step.key)].f] = '⇧';
+  labels[f] = step.key === 'sp' ? '␣' : step.key === 'dead' ? deadName(step.shift) : disp(KEYS[step.key].base);
+  if (sh) labels[KEYS[sh].f] = '⇧';
   paintHands(labels, active);
-  const keyTxt = step.key === 'sp' ? 'mezerník' : step.key === 'dead' ? (step.shift ? 'Shift + ´ (háček)' : '´ (čárka)') : disp(KEYS[step.key].base);
-  let h = `<b style="--fc:${fColor(f)}">${FINGERS[f].name}</b> <kbd style="--fc:${fColor(f)}">${esc(keyTxt)}</kbd>`;
-  if (step.shift && step.key !== 'dead') h += `<span>+ Shift druhou rukou</span>`;
-  if (steps.length > 1) h += S.composing ? `<span>→ ${esc(ch)}</span>` : `<span>potom ${esc(disp(KEYS[steps[1].key].base))} → ${esc(ch)}</span>`;
+  /* words only where it is not obvious: Shift and two-step letters */
+  let h = '';
+  if (steps.length > 1) {
+    const d = steps[0], letter = steps[1];
+    const letterTxt = `<kbd>${esc(disp(KEYS[letter.key].base))}</kbd>${letter.shift ? ' with Shift' : ''}`;
+    h = S.composing
+      ? `<span>Now ${letterTxt}</span><span class="to">→ ${esc(ch)}</span>`
+      : `<span>First <kbd>${deadName(d.shift)}</kbd>${d.shift ? ' (Shift + ´)' : ''}, then ${letterTxt}</span><span class="to">→ ${esc(ch)}</span>`;
+  } else if (sh) {
+    h = `<span>Hold <kbd>⇧ Shift</kbd> with your ${FINGERS[KEYS[sh].f].name.toLowerCase()}</span>`;
+  }
   hint.innerHTML = h;
 }
 function stats() {
@@ -279,19 +318,24 @@ function stats() {
 const fmtTime = s => `${Math.floor(s / 60)}:${pad2(Math.floor(s % 60))}`;
 function hud() {
   if (!S || !$('#sw')) return;
+  if (S.limit && S.t0 && !S.done && elapsed() >= S.limit) return finish();
   const {secs, wpm, acc} = stats();
   $('#sw').textContent = wpm;
-  $('#sa').textContent = acc + ' %';
-  $('#st').textContent = fmtTime(secs);
-  $('#pg').style.width = (S.pos / S.chars.length * 100) + '%';
+  $('#sa').textContent = acc + '%';
+  $('#st').textContent = S.limit ? fmtTime(Math.ceil(Math.max(0, S.limit - secs))) : fmtTime(secs);
+  $('#pg').style.width = (S.limit ? Math.min(1, secs / S.limit) : S.pos / S.chars.length) * 100 + '%';
 }
 function finish() {
-  S.done = true; S.t1 = performance.now();
+  if (S.done) return;
+  S.done = true;
+  S.t1 = S.limit ? Math.min(performance.now(), S.t0 + S.limit * 1000) : performance.now();
   clearInterval(tick); hud();
-  mark('next', []);
+  markNext([]);
+  $('#hint').innerHTML = '';
   sWin();
-  const r = stats();
-  setTimeout(() => S && S.onDone(r), 350);
+  const r = Object.assign(stats(), {errs: S.errs, log: S.log.slice()});
+  const s = S;
+  setTimeout(() => { if (S === s) s.onDone(r); }, 350);
 }
 
 trap.addEventListener('input', e => { if ((S && S.composing) || e.isComposing) return; flush(); });
@@ -301,20 +345,122 @@ trap.addEventListener('blur', () => { if (S && !S.done) setVeil(true); });
 trap.addEventListener('focus', () => setVeil(false));
 document.addEventListener('keydown', e => {
   if (e.key && e.key.length === 1 && e.getModifierState && S && !S.done) {
-    if (e.getModifierState('CapsLock')) warn('Máš zapnutý Caps Lock. Vypni ho.');
-    else if ($('#warn').textContent.startsWith('Máš zapnutý')) warn('');
+    if (e.getModifierState('CapsLock')) warn('Caps Lock is on. Turn it off.');
+    else if (($('#warn') || {}).textContent === 'Caps Lock is on. Turn it off.') warn('');
   }
   if (e.key === 'Enter' && document.activeElement !== trap) {
-    const b = $('[data-enter]');
-    if (b && !b.hidden) { e.preventDefault(); b.click(); }
+    const b = $('.modal [data-enter]') || $('[data-enter]');
+    if (b && !b.hidden && !e.target.closest('button,a,summary')) { e.preventDefault(); b.click(); }
   } else if (e.key === 'Enter' && S && S.done) {
     const b = $('.modal [data-enter]'); if (b) { e.preventDefault(); b.click(); }
   }
-  if (e.key === 'Escape') { const b = $('#back') || $('.modal [data-esc]'); if (b) b.click(); }
+  if (e.key === 'Escape') { const b = $('.modal [data-esc]') || $('#back'); if (b) b.click(); }
 });
 addEventListener('resize', () => { if (S) scrollCur(); });
 
-/* ---------- obrazovky ---------- */
+/* ---------- result chart ---------- */
+/* One point per second: running WPM, raw speed over the last 3 s, errors in that second. */
+function chartData(log, D) {
+  const n = Math.max(1, Math.ceil(D - 1e-6));
+  const okB = new Array(n).fill(0), allB = new Array(n).fill(0), errB = new Array(n).fill(0);
+  for (const k of log) {
+    const b = Math.min(n - 1, Math.max(0, Math.floor(k.t / 1000)));
+    allB[b]++;
+    if (k.ok) okB[b]++; else errB[b]++;
+  }
+  const pts = [];
+  let cum = 0;
+  for (let i = 1; i <= n; i++) {
+    const x = Math.min(i, D);
+    cum += okB[i - 1];
+    const w0 = Math.max(0, i - 3);
+    let win = 0;
+    for (let b = w0; b < i; b++) win += allB[b];
+    const span = Math.max(0.5, x - w0);
+    pts.push({x, sec: i, wpm: Math.round(cum / 5 / (Math.max(0.5, x) / 60)), raw: Math.round(win / 5 / (span / 60)), err: errB[i - 1]});
+  }
+  return pts;
+}
+function niceStep(range, maxTicks, steps) {
+  for (const s of steps) if (range / s <= maxTicks) return s;
+  return steps[steps.length - 1];
+}
+function drawChart(box, r) {
+  const pts = chartData(r.log, r.secs);
+  const D = Math.max(r.secs, 1);
+  const top = Math.max(20, ...pts.map(p => Math.max(p.wpm, p.raw)));
+  const yStep = niceStep(top, 4, [5, 10, 20, 25, 50, 100]);
+  const yMax = Math.ceil(top / yStep) * yStep;
+  box.innerHTML = `
+    <div class="legend">
+      <span><i class="ln" style="background:${C_WPM}"></i>WPM</span>
+      <span><i class="ln" style="background:${C_RAW}"></i>Raw speed</span>
+      <span><i class="pt" style="background:${C_ERR}"></i>Error</span>
+    </div>
+    <div class="plot"><svg role="img" aria-label="WPM over time, ${pts.length} seconds"></svg><div class="ctip" hidden></div></div>
+    <details><summary>Show as table</summary><div class="tw"><table>
+      <thead><tr><th>Second</th><th>WPM</th><th>Raw</th><th>Errors</th></tr></thead>
+      <tbody>${pts.map(p => `<tr><td>${p.sec}</td><td>${p.wpm}</td><td>${p.raw}</td><td>${p.err}</td></tr>`).join('')}</tbody>
+    </table></div></details>`;
+  const plot = $('.plot', box), svg = $('svg', plot), tip = $('.ctip', plot);
+  let geo = null;
+  function render() {
+    const W = plot.clientWidth, H = plot.clientHeight;
+    if (!W || !H) return;
+    const ml = 34, mr = 10, mt = 10, mb = 22, pw = W - ml - mr, ph = H - mt - mb;
+    const X = x => ml + x / D * pw, Y = y => mt + ph - y / yMax * ph;
+    geo = {X, Y, ml, pw, mt, ph};
+    const xStep = niceStep(D, Math.max(2, Math.floor(pw / 64)), [1, 2, 5, 10, 15, 30, 60, 120, 300]);
+    let g = '';
+    for (let y = 0; y <= yMax; y += yStep) {
+      g += `<line class="${y ? 'gl' : 'base'}" x1="${ml}" x2="${ml + pw}" y1="${Y(y)}" y2="${Y(y)}"/>`;
+      g += `<text class="ax" x="${ml - 6}" y="${Y(y) + 4}" text-anchor="end">${y}</text>`;
+    }
+    for (let x = 0; x <= D + 1e-6; x += xStep) g += `<text class="ax" x="${X(x)}" y="${H - 6}" text-anchor="middle">${x}s</text>`;
+    const path = key => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)} ${Y(p[key]).toFixed(1)}`).join('');
+    const single = pts.length === 1;
+    g += single ? `<circle cx="${X(pts[0].x)}" cy="${Y(pts[0].raw)}" r="4" fill="${C_RAW}"/>` : `<path d="${path('raw')}" stroke="${C_RAW}" class="ln"/>`;
+    g += single ? `<circle cx="${X(pts[0].x)}" cy="${Y(pts[0].wpm)}" r="4" fill="${C_WPM}"/>` : `<path d="${path('wpm')}" stroke="${C_WPM}" class="ln"/>`;
+    for (const p of pts) if (p.err) g += `<circle class="err" cx="${X(p.x)}" cy="${Y(p.wpm)}" r="${p.err > 1 ? 5 : 4}" fill="${C_ERR}" stroke="${C_SURF}"/>`;
+    g += `<g class="hov" visibility="hidden"><line class="cross" y1="${mt}" y2="${mt + ph}"/><circle class="hw" r="5" fill="${C_WPM}" stroke="${C_SURF}"/><circle class="hr" r="5" fill="${C_RAW}" stroke="${C_SURF}"/></g>`;
+    g += `<rect class="hit" x="${ml}" y="0" width="${pw}" height="${H}"/>`;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = g;
+  }
+  function hover(e) {
+    if (!geo) return;
+    const rect = svg.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const xv = (sx - geo.ml) / geo.pw * D;
+    let p = pts[0];
+    for (const q of pts) if (Math.abs(q.x - xv) < Math.abs(p.x - xv)) p = q;
+    const hv = $('.hov', svg); if (!hv) return;
+    hv.setAttribute('visibility', 'visible');
+    const cx = geo.X(p.x);
+    $('.cross', hv).setAttribute('x1', cx); $('.cross', hv).setAttribute('x2', cx);
+    $('.hw', hv).setAttribute('cx', cx); $('.hw', hv).setAttribute('cy', geo.Y(p.wpm));
+    $('.hr', hv).setAttribute('cx', cx); $('.hr', hv).setAttribute('cy', geo.Y(p.raw));
+    tip.innerHTML = `<b>${p.sec} s</b><span><i style="background:${C_WPM}"></i>WPM ${p.wpm}</span><span><i style="background:${C_RAW}"></i>Raw ${p.raw}</span><span><i class="e" style="background:${C_ERR}"></i>Errors ${p.err}</span>`;
+    tip.hidden = false;
+    const tw = tip.offsetWidth;
+    tip.style.left = Math.max(0, Math.min(rect.width - tw, cx + (cx > rect.width / 2 ? -tw - 12 : 12))) + 'px';
+  }
+  function leave() { const hv = $('.hov', svg); if (hv) hv.setAttribute('visibility', 'hidden'); tip.hidden = true; }
+  svg.addEventListener('pointermove', hover);
+  svg.addEventListener('pointerdown', hover);
+  svg.addEventListener('pointerleave', leave);
+  if (window.ResizeObserver) new ResizeObserver(render).observe(plot);
+  render();
+}
+function missedHTML(log) {
+  const c = {};
+  for (const k of log) if (!k.ok) c[k.ch] = (c[k.ch] || 0) + 1;
+  const top = Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  if (!top.length) return '<b>Most missed:</b> nothing. Clean run.';
+  return '<b>Most missed:</b> ' + top.map(([ch, n]) => `<span class="mk"><kbd>${esc(ch === ' ' ? 'Space' : ch)}</kbd> ×${n}</span>`).join('');
+}
+
+/* ---------- screens ---------- */
 function nextLessonN() {
   const l = LESSONS.find(l => !store.lessons[l.n]);
   return l ? l.n : null;
@@ -322,52 +468,53 @@ function nextLessonN() {
 function home() {
   document.title = 'Type or Die';
   const nx = nextLessonN();
-  const cta = nx ? `<a class="btn big" href="#lekce-${nx}">${nx === 1 ? 'Začít: Lekce 1' : `Pokračovat: Lekce ${nx}`}</a>` : `<a class="btn big" href="#volne-psani">Do arény: volné psaní</a>`;
+  const cta = nx ? `<a class="btn big" href="#lesson-${nx}">${nx === 1 ? 'Start: Lesson 1' : `Continue: Lesson ${nx}`}</a>` : `<a class="btn big" href="#free">Enter the arena</a>`;
   app.innerHTML = `
-  <section class="hero"><img src="img/hero.jpg" alt="Kostlivé ruce píšou na rudě zářící klávesnici v kryptě">
+  <section class="hero"><img src="img/hero.jpg" alt="Skeleton hands typing on a keyboard that glows red in a crypt">
     <div class="in">
       <h1>Type<br>or Die</h1>
-      <p>Nauč se psát všemi deseti na iPadu. 14 lekcí, každá o patro hlouběji do podsvětí.</p>
-      <div class="cta">${cta}<a class="btn ghost big" href="#volne-psani">Volné psaní</a></div>
+      <p>Learn to touch type on your iPad. 14 lessons, each one a level deeper into the underworld.</p>
+      <div class="cta">${cta}<a class="btn ghost big" href="#free">Free typing</a></div>
     </div>
   </section>
   <section class="levels"><div class="wrap">
-    <div class="sec-h"><h2>Sestup do podsvětí</h2><p>Hotovo ${Object.keys(store.lessons).length} ze 14 lekcí</p></div>
+    <div class="sec-h"><h2>Descend into the underworld</h2><p>${Object.keys(store.lessons).length} of 14 lessons done</p></div>
     <div class="grid">${LESSONS.map(l => {
       const best = store.lessons[l.n];
-      const keys = lessonChars(l) ? [...lessonChars(l)].map(c => `<kbd style="--fc:${fColor(KEYS[stepsFor(c)[stepsFor(c).length - 1].key].f)}">${esc(disp(c))}</kbd>`).join('') : '';
-      return `<a class="lvl${l.n === nx ? ' next' : ''}" href="#lekce-${l.n}">
+      const keys = lessonChars(l) ? [...lessonChars(l)].map(c => `<kbd>${esc(disp(c))}</kbd>`).join('') : '';
+      return `<a class="lvl${l.n === nx ? ' next' : ''}" href="#lesson-${l.n}">
         <img src="${levelImg(l.n)}" alt="${esc(l.place)}" loading="lazy">
         ${best ? skulls(best.s) : ''}
-        <div class="meta"><span class="no">Lekce ${l.n} · ${esc(l.place)}</span><h3>${esc(l.title)}</h3><div class="keys">${l.n === 12 ? '<kbd>⇧ Shift</kbd>' : ''}${keys}</div></div>
+        <div class="meta"><span class="no">Lesson ${l.n} · ${esc(l.place)}</span><h3>${esc(l.title)}</h3><div class="keys">${l.n === 12 ? '<kbd>⇧ Shift</kbd>' : ''}${keys}</div></div>
       </a>`;
     }).join('')}</div>
   </div></section>
-  <section class="arena"><img src="img/arena.jpg" alt="Podzemní aréna plná kostlivců" loading="lazy">
+  <section class="arena"><img src="img/arena.jpg" alt="An underground arena full of skeletons" loading="lazy">
     <div class="in">
-      <h2>Volné psaní</h2>
-      <p>Opravdové texty česky nebo anglicky. Měř rychlost a přesnost a překonej svůj rekord.</p>
-      <a class="btn big" href="#volne-psani">Do arény</a>
+      <h2>Free typing</h2>
+      <p>Real texts in Czech or English. Race a word count or the clock, then see your run on a chart.</p>
+      <a class="btn big" href="#free">Enter the arena</a>
     </div>
   </section>`;
 }
 
 function intro(l) {
-  document.title = `Lekce ${l.n}: ${l.title} · Type or Die`;
+  document.title = `Lesson ${l.n}: ${l.title} · Type or Die`;
+  onLang = () => intro(l);
   const best = store.lessons[l.n];
   const rows = fingerRows(l);
   app.innerHTML = `
   <section class="intro">
-    <div class="art"><img src="${levelImg(l.n)}" alt="${esc(l.place)}"><span>Úroveň ${l.n}: ${esc(l.place)}</span></div>
+    <div class="art"><img src="${levelImg(l.n)}" alt="${esc(l.place)}"><span>Level ${l.n}: ${esc(l.place)}</span></div>
     <div>
-      <p class="crumb">Lekce ${l.n} ze 14</p>
+      <p class="crumb">Lesson ${l.n} of 14 · ${LANG_NAME[lessonLang(l)]} words${l.czOnly && store.lang === 'en' ? ' (Czech letters)' : ''}</p>
       <h1>${esc(l.title)}</h1>
       <p class="lead">${esc(l.intro)}</p>
       <p class="tip"><b>Tip:</b> ${esc(l.tip)}</p>
-      <dl class="ft">${rows.map(([f, ks]) => `<dt style="--fc:${fColor(f)}">${FINGERS[f].name}</dt><dd>${ks.map(k => `<kbd style="--fc:${fColor(f)}">${esc(k)}</kbd>`).join('')}</dd>`).join('')}</dl>
+      <dl class="ft">${rows.map(([f, ks]) => `<dt>${FINGERS[f].name}</dt><dd>${ks.map(k => `<kbd>${esc(k)}</kbd>`).join('')}</dd>`).join('')}</dl>
       <div class="go">
         <button class="btn big" id="start" data-enter>Start <small>Enter</small></button>
-        ${best ? `<span class="best">Nejlepší: ${skulls(best.s)} ${best.wpm} WPM, ${best.acc} %</span>` : ''}
+        ${best ? `<span class="best">Best: ${skulls(best.s)} ${best.wpm} WPM, ${best.acc}%</span>` : ''}
       </div>
     </div>
   </section>
@@ -381,15 +528,16 @@ function intro(l) {
   const labels = Object.assign({}, HOME), active = new Set();
   for (const [f, ks] of rows) {
     active.add(f);
-    if (l.n > 3) labels[f] = ks.map(k => k.replace(/ Shift$/, '').replace(/^(levý|pravý)$/, '⇧')).join(' ');
+    if (l.n > 3) labels[f] = ks.map(k => /Shift$/.test(k) ? '⇧' : k).join(' ');
   }
   paintHands(labels, active);
   $('#start').addEventListener('click', () => { audio(); playLesson(l); });
 }
 
 function playLesson(l) {
-  document.title = `Lekce ${l.n} · Type or Die`;
-  app.innerHTML = playHTML(`Lekce ${l.n}: ${esc(l.title)} <span>· ${esc(l.place)}</span>`) + boardHTML('');
+  document.title = `Lesson ${l.n} · Type or Die`;
+  onLang = () => playLesson(l);
+  app.innerHTML = playHTML(`Lesson ${l.n}: ${esc(l.title)} <span>· ${esc(l.place)}</span>`) + boardHTML('');
   $('#back').addEventListener('click', () => intro(l));
   bindPlayArea();
   startPlay({text: makeDrill(l), onDone: r => lessonDone(l, r)});
@@ -397,17 +545,19 @@ function playLesson(l) {
   setVeil(document.activeElement !== trap);
 }
 
-function playHTML(title, extra) {
+function playHTML(title, extra, timeMode) {
   return `<section class="play">
     <div class="hud">
-      <button class="btn ghost sm" id="back" type="button">← Zpět</button>
+      <button class="btn ghost sm" id="back" type="button">← Back</button>
       <h1>${title}</h1>${extra || ''}
-      <div class="stat"><b id="sw">0</b><span>WPM</span></div>
-      <div class="stat"><b id="sa">100 %</b><span>přesnost</span></div>
-      <div class="stat"><b id="st">0:00</b><span>čas</span></div>
+      <div class="stats-row">
+        <div class="stat"><b id="sw">0</b><span>WPM</span></div>
+        <div class="stat"><b id="sa">100%</b><span>accuracy</span></div>
+        <div class="stat"><b id="st">0:00</b><span id="stl">${timeMode ? 'time left' : 'time'}</span></div>
+      </div>
     </div>
     <div class="prog"><i id="pg"></i></div>
-    <div class="tbw"><div class="tb" id="tb"></div><button class="veil" id="veil" type="button" hidden>Klepni sem a piš<small>nebo zmáčkni Enter</small></button></div>
+    <div class="tbw"><div class="tb" id="tb"></div><button class="veil" id="veil" type="button" hidden>Tap here and type<small>or press Enter</small></button></div>
     <p class="warn" id="warn" hidden></p>
     <p class="hint" id="hint"></p>
   </section>`;
@@ -424,37 +574,40 @@ function lessonDone(l, r) {
   const prev = store.lessons[l.n];
   store.lessons[l.n] = {s: Math.max(s, prev ? prev.s : 0), wpm: Math.max(r.wpm, prev ? prev.wpm : 0), acc: Math.max(r.acc, prev ? prev.acc : 0)};
   save();
-  const title = s === 3 ? 'Přežito bez škrábnutí' : s === 2 ? 'Přežito' : 'Přežito jen tak tak';
+  const title = s === 3 ? 'Survived without a scratch' : s === 2 ? 'Survived' : 'Barely survived';
   const next = LESSONS[l.n];
   showResult({
     title, skulls: s, r,
-    goal: `Na 3 lebky potřebuješ <b>${g.acc} %</b> přesnost a <b>${g.wpm} WPM</b>. WPM = slova za minutu (slovo = 5 znaků).`,
-    buttons: `<button class="btn ghost" id="again" type="button">Znovu <small>R</small></button>
-      ${next ? `<a class="btn" href="#lekce-${next.n}" data-enter>Další: Lekce ${next.n} <small>Enter</small></a>` : `<a class="btn" href="#volne-psani" data-enter>Do arény <small>Enter</small></a>`}
-      <a class="btn ghost" href="#" data-esc>Mapa</a>`,
+    goal: `3 skulls need <b>${g.acc}%</b> accuracy and <b>${g.wpm} WPM</b> (words per minute, 1 word = 5 characters).`,
+    buttons: `<button class="btn ghost" id="again" type="button">Again <small>R</small></button>
+      ${next ? `<a class="btn" href="#lesson-${next.n}" data-enter>Next: Lesson ${next.n} <small>Enter</small></a>` : `<a class="btn" href="#free" data-enter>Enter the arena <small>Enter</small></a>`}
+      <a class="btn ghost" href="#" data-esc>Map</a>`,
     again: () => playLesson(l)
   });
 }
 
 function showResult(o) {
   trap.blur();
+  const r = o.r;
   const m = document.createElement('div');
   m.className = 'modal';
-  m.innerHTML = `<div class="card" role="dialog" aria-modal="true" aria-label="Výsledek">
-    <img src="img/survived.jpg" alt="Kostlivec slaví s klávesnicí nad hlavou">
-    <div class="body">
-      <h2>${esc(o.title)}</h2>
-      ${o.skulls ? skulls(o.skulls) : ''}
-      <dl class="stats">
-        <div><dt>Rychlost</dt><dd>${o.r.wpm}</dd></div>
-        <div><dt>Přesnost</dt><dd>${o.r.acc} %</dd></div>
-        <div><dt>Chyby</dt><dd>${S ? S.errs : 0}</dd></div>
-        <div><dt>Čas</dt><dd>${fmtTime(o.r.secs)}</dd></div>
-      </dl>
-      <p class="goal">${o.goal}</p>
-      <div class="btns">${o.buttons}</div>
-    </div></div>`;
+  m.innerHTML = `<div class="card" role="dialog" aria-modal="true" aria-labelledby="rt">
+    <div class="rhead">
+      <img src="img/survived.jpg" alt="A skeleton cheering with a keyboard over its head">
+      <div><div class="rt"><h2 id="rt">${esc(o.title)}</h2>${o.skulls ? skulls(o.skulls) : ''}</div><p class="goal">${o.goal}</p></div>
+    </div>
+    <dl class="stats">
+      <div><dt>WPM</dt><dd>${r.wpm}</dd></div>
+      <div><dt>Accuracy</dt><dd>${r.acc}%</dd></div>
+      <div><dt>Errors</dt><dd>${r.errs}</dd></div>
+      <div><dt>Time</dt><dd>${fmtTime(r.secs)}</dd></div>
+    </dl>
+    <div class="chart"></div>
+    <p class="missed">${missedHTML(r.log)}</p>
+    <div class="btns">${o.buttons}</div>
+  </div>`;
   app.appendChild(m);
+  drawChart($('.chart', m), r);
   const onKey = e => {
     if (!m.isConnected) return document.removeEventListener('keydown', onKey);
     if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); again(); }
@@ -465,77 +618,105 @@ function showResult(o) {
   const first = $('[data-enter]', m); if (first) first.focus({preventScroll: true});
 }
 
-/* ---------- volné psaní ---------- */
-function freeText() {
+/* ---------- free typing ---------- */
+let lastText = -1;
+function randText() {
   const list = store.lang === 'en' ? EN_TEXTS : CZ_TEXTS;
   let i = rnd(0, list.length - 1);
-  if (i === store.lastText && list.length > 1) i = (i + 1) % list.length;
-  store.lastText = i;
-  const t = list[i];
-  if (store.len === 'short') {
-    const parts = t.split(/(?<=[.!?]) /);
-    let s = '';
-    for (const p of parts) { s += (s ? ' ' : '') + p; if (s.length >= 70) break; }
-    return s;
-  }
-  if (store.len === 'long') {
-    let j = rnd(0, list.length - 1);
-    if (j === i) j = (j + 1) % list.length;
-    return t + ' ' + list[j];
-  }
-  return t;
+  if (i === lastText && list.length > 1) i = (i + 1) % list.length;
+  lastText = i;
+  return list[i];
 }
+function wordsText(n) {
+  const words = [];
+  while (words.length < n) words.push(...randText().trim().split(/\s+/));
+  /* stop at a sentence end if one is just before the cut, so the text does not end with a stray "We." */
+  let end = n;
+  for (let i = n - 1; i >= Math.ceil(n * 0.7); i--) if (/[.!?]$/.test(words[i])) { if (n - 1 - i <= 3) end = i + 1; break; }
+  let s = words.slice(0, end).join(' ').replace(/[,;:–-]+$/, '');
+  if (!/[.!?]$/.test(s)) s += '.';
+  return s;
+}
+const timeChunk = () => randText().trim() + ' ';
+const fsize = () => store.fmode === 'time' ? store.ftime : store.fwords;
+const recKey = () => `${store.lang}:${store.fmode}:${fsize()}`;
+const modeName = () => store.fmode === 'time' ? `${store.ftime} s` : `${store.fwords} words`;
+function seg(label, key, opts, cur) {
+  return `<div class="seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button type="button" data-keep data-${key}="${v}" aria-pressed="${String(v) === String(cur)}">${t}</button>`).join('')}</div>`;
+}
+function sizeSeg() {
+  return store.fmode === 'time'
+    ? seg('Seconds', 'size', FTIME.map(v => [v, v + 's']), store.ftime)
+    : seg('Words', 'size', FWORDS.map(v => [v, String(v)]), store.fwords);
+}
+function paintRec() { const e = $('#rec'); if (e) e.textContent = `best ${store.free[recKey()] || 0} WPM · ${modeName()}`; }
 function free() {
-  document.title = 'Volné psaní · Type or Die';
-  const seg = (name, opts) => `<div class="seg" role="group" aria-label="${name}">${opts.map(([v, t, key]) => `<button type="button" data-${key}="${v}" aria-pressed="${store[key] === v}">${t}</button>`).join('')}</div>`;
+  document.title = 'Free typing · Type or Die';
   const ctrl = `<div class="ctrl">
-        ${seg('Jazyk', [['cz', 'Čeština', 'lang'], ['en', 'English', 'lang']])}
-        ${seg('Délka', [['short', 'Krátký', 'len'], ['mid', 'Střední', 'len'], ['long', 'Dlouhý', 'len']])}
-        <button class="btn sm" id="newt" type="button">Nový text</button>
-      </div>`;
+      ${seg('Text language', 'lang', [['cz', 'CZ'], ['en', 'EN']], store.lang)}
+      ${seg('Mode', 'fmode', [['words', 'Words'], ['time', 'Time']], store.fmode)}
+      <span id="sizes">${sizeSeg()}</span>
+      <button class="btn ghost sm" id="newt" type="button" data-keep>↻ New</button>
+    </div>`;
   app.innerHTML = `<div class="freebg">
-  ${playHTML(`Volné psaní <span id="rec">rekord ${store.free[store.lang] || 0} WPM</span>`, ctrl)}
+  ${playHTML(`Free typing <span id="rec"></span>`, ctrl, store.fmode === 'time')}
   ${boardHTML('')}</div>`;
   $('#back').addEventListener('click', () => { location.hash = ''; });
-  app.querySelectorAll('[data-lang],[data-len]').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.lang) store.lang = b.dataset.lang; else store.len = b.dataset.len;
+  const ctrlEl = $('.ctrl');
+  ctrlEl.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.fmode) {
+      store.fmode = b.dataset.fmode;
+      $$('[data-fmode]', ctrlEl).forEach(x => x.setAttribute('aria-pressed', String(x.dataset.fmode === store.fmode)));
+      $('#sizes').innerHTML = sizeSeg();
+    } else if (b.dataset.size) {
+      if (store.fmode === 'time') store.ftime = +b.dataset.size; else store.fwords = +b.dataset.size;
+      $$('[data-size]', ctrlEl).forEach(x => x.setAttribute('aria-pressed', String(x.dataset.size === b.dataset.size)));
+    } else if (b.id !== 'newt') return;
     save();
-    app.querySelectorAll('[data-lang]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.lang === store.lang)));
-    app.querySelectorAll('[data-len]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.len === store.len)));
-    $('#rec').textContent = `rekord ${store.free[store.lang] || 0} WPM`;
     newFree(true);
-  }));
-  $('#newt').addEventListener('click', () => newFree(true));
+  });
+  onLang = () => newFree(true);
   bindPlayArea();
   newFree(false);
 }
 function newFree(focus) {
-  const lang = store.lang;
-  startPlay({text: freeText(), onDone: r => {
-    const prev = store.free[lang] || 0;
+  paintRec();
+  $('#stl').textContent = store.fmode === 'time' ? 'time left' : 'time';
+  const timed = store.fmode === 'time';
+  const run = {
+    text: timed ? timeChunk() + timeChunk() : wordsText(store.fwords),
+    limit: timed ? store.ftime : 0,
+    more: timeChunk
+  };
+  const key = recKey(), lang = store.lang, mode = modeName();
+  run.onDone = r => {
+    const prev = store.free[key] || 0;
     const rec = r.wpm > prev;
-    if (rec) { store.free[lang] = r.wpm; save(); $('#rec').textContent = `rekord ${r.wpm} WPM`; }
+    if (rec) { store.free[key] = r.wpm; save(); paintRec(); }
     showResult({
-      title: rec ? 'Nový rekord' : 'Přežito', skulls: 0, r,
-      goal: rec ? `Předchozí rekord byl <b>${prev} WPM</b>.` : `Tvůj rekord je <b>${prev} WPM</b>.`,
-      buttons: `<button class="btn ghost" id="again" type="button">Znovu <small>R</small></button>
-        <button class="btn" type="button" id="nextt" data-enter>Nový text <small>Enter</small></button>
-        <a class="btn ghost" href="#" data-esc>Mapa</a>`,
-      again: () => { const t = S ? S.text : freeText(); const done = S.onDone; startPlay({text: t, onDone: done}); focusTrap(); }
+      title: rec ? 'New record' : 'Survived', skulls: 0, r,
+      goal: `${mode} · ${LANG_NAME[lang]}. ${rec ? (prev ? `Old record: <b>${prev} WPM</b>.` : 'Your first record here.') : `Your record: <b>${prev} WPM</b>.`}`,
+      buttons: `<button class="btn ghost" id="again" type="button">Again <small>R</small></button>
+        <button class="btn" type="button" id="nextt" data-enter>New text <small>Enter</small></button>
+        <a class="btn ghost" href="#" data-esc>Map</a>`,
+      again: () => { startPlay(Object.assign({}, run)); focusTrap(); }
     });
-    $('#nextt').addEventListener('click', () => { $('.modal').remove(); newFree(true); });
-  }});
+    $('#nextt').addEventListener('click', () => newFree(true));
+  };
+  startPlay(Object.assign({}, run));
   if (focus) focusTrap();
   setVeil(document.activeElement !== trap);
 }
 
-/* ---------- routování ---------- */
+/* ---------- routing ---------- */
 function route() {
   stopPlay();
+  onLang = null;
   const h = decodeURIComponent(location.hash.slice(1));
-  const m = h.match(/^lekce-(\d+)$/);
+  const m = h.match(/^(?:lesson|lekce)-(\d+)$/);
   if (m && LESSONS[m[1] - 1]) intro(LESSONS[m[1] - 1]);
-  else if (h === 'volne-psani') free();
+  else if (h === 'free' || h === 'volne-psani') free();
   else home();
   window.scrollTo(0, 0);
 }

@@ -1,33 +1,34 @@
 <!DOCTYPE html>
-<html lang="cs">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Type or Die</title>
-<meta name="claude:search" content="Type or Die is a touch-typing trainer for an iPad with a Czech QWERTZ keyboard. You work through 14 lessons, from the home row up to Czech háčky and čárky, then practise free typing of Czech or English texts while an on-screen keyboard and two hands show which finger presses each key. It looks like a dark horror arcade game: every lesson is a level deeper in the underworld, drawn in blood red and bone white. Similar to typing tutors and touch typing courses.">
+<meta name="claude:search" content="Type or Die is a touch-typing trainer for an iPad with a Czech QWERTZ keyboard. You work through 14 lessons, from the home row up to Czech háčky and čárky, with words in Czech or English, then race a word count or the clock in free typing and see your speed, raw speed and errors on a chart afterwards. A black on-screen keyboard lights the next key and names the finger, and two hands show a glowing dot on that fingertip. It looks like a dark pixel-arcade horror game: every lesson is a level deeper in the underworld, in blood red and bone white. Similar to typing tutors, typing speed tests and touch typing courses.">
 <meta name="theme-color" content="#120b0c">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Rubik+Wet+Paint&family=Rubik:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Jersey+10&family=Space+Mono:wght@400;700&family=Rubik:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
   <a class="logo" href="#">Type or Die</a>
   <nav>
-    <a href="#">Lekce</a>
-    <a href="#volne-psani">Volné psaní</a>
-    <button class="mute" id="mute" type="button" aria-pressed="false">Zvuk zap.</button>
+    <a href="#" class="nl">Lessons</a>
+    <a href="#free">Free typing</a>
+    <div class="seg lang" role="group" aria-label="Text language"><span>Text</span><button type="button" data-keep data-lang="cz" aria-pressed="true">CZ</button><button type="button" data-keep data-lang="en" aria-pressed="false">EN</button></div>
+    <button class="mute" id="mute" type="button" data-keep aria-pressed="false">Sound on</button>
   </nav>
 </header>
 <main id="app">
-  <p class="loading">Načítám podsvětí…</p>
+  <p class="loading">Opening the underworld…</p>
 </main>
 <footer class="foot">
-  <div class="wrap">Česká klávesnice QWERTZ pro iPad (Magic Keyboard). Na iPadu přepneš jazyk klávesnice klávesou glóbus nebo Ctrl + mezerník.</div>
+  <div class="wrap">Czech QWERTZ keyboard for iPad (Magic Keyboard). To switch the keyboard language on iPad, press the globe key or Ctrl + Space. Text: CZ / EN only changes the words you type.</div>
 </footer>
 <div class="flash" id="flash"></div>
-<textarea id="trap" aria-label="Sem se píše" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="text"></textarea>
+<textarea id="trap" aria-label="Typing input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="text"></textarea>
 <script src="js/layout.js"></script>
 <script src="js/lessons.js"></script>
 <script src="js/texts.js"></script>

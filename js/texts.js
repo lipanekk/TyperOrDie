@@ -75,3 +75,46 @@ const EN_TEXTS = [
   'Pizza is the best food in the world. You can put almost anything on it: cheese, ham, mushrooms, peppers or even pineapple, if you are brave enough.',
   'When the clock struck twelve, all the candles went out at once. In the darkness I heard something breathing right behind me. I did not turn around.'
 ];
+
+/* English words for the lessons when the text language is English. A lesson only uses words it can type with the letters learned so far. */
+const EN_WORDS = `
+a as ad add ads dad dads fad fads sad all ask asks alas fall falls lass salad salads flask flasks lad lads
+had has gas glad flag flags half hall halls flash dash lash gash hash sash shall ash gall jag hag shag
+sea see seed feed feel fee life like lie die dies side said idea field shield fish dish wish his hide
+fire red rid ride rude rule run ran rag rug sure true her here where there are use user rush hurry
+the that this then than they them their think thing time tell till tilt tree tired street start state
+zero size lazy hazel freeze frozen zone
+we was way with wire word world work worst will well wall walk two who how now our out own other
+quit quiet queen quest quick pick pack park pass past place plate put push up us upper paper people
+very view voice vote van bat but big bag bad bed best both bone burn beast blood black blue night name
+man men mind more most much must move moon many my yes yet you your year yell eye eyes day days
+cold could cat car case cry crypt clock come count dark dust deep dead doom ghost grave hand hands
+key keys kill knife king knock lamp last late light long look lost low mad map mask meet metal mist
+next nice noon note odd old open over pain pale path poison power rain rat rest right rock room rope
+run safe salt same save scar scream shadow ship shoe shot show shut skull slow small smoke snake soft
+some song soon soul sound speak spell spider stay steel step stone stop storm such sun sword table
+take talk teeth thin three throw today tomb tooth top torch touch tower town trap turn under until
+wait want warm watch water weak week wet what when which while white why wide wild wind window wing
+winter witch wolf wood wrong young above after again against ago almost alone along also always among
+angry animal answer any apple around arrow away back bell below beside better between bird bite blade
+board body book bottle bowl box boy brain bread break bridge bright bring broken brother brown build
+burst busy buy call calm candle carry castle catch chain chair change chase chest child church circle
+city claw clean clear climb close cloud coat coffin corner cover crow crown curse cut danger dance
+deal death decide desk door down draw dream dress drink drive drop drum dry early earth east easy eat
+edge egg empty end enemy enough enter even every evil face fact fair faith far farm fast fear feast few
+fight find fine finger first five floor fly fog follow food foot force forest forget form four free
+friend front full fun game garden gate give glass gold good great green ground group grow guard guess
+hair happy hard hat head hear heart heavy hell help high hill hit hold hole home hope horn horse hot
+hour house huge human hunt ice inside iron jump just keep kind kiss knee know lake land laugh lead
+leaf learn leave left leg less letter level lift line lion list little live lock love lucky make march
+mark matter maybe meat middle milk minute miss money monster month morning mother mountain mouse mouth
+music near neck need never new nine noise north nose nothing number ocean offer often oil once one only
+order page part party pay pen piece pig pink plan plant play point poor pull queen question quiet race
+raven reach read ready real reason remember return rich ring rise river road roof root rose round row
+sail sand school scare sea second secret seven shake sharp sheep shine short shout sick sign silent
+silver sing sister sit six skin sky sleep smile snow soldier something sorry space spark spirit spoon
+square stand star stick still story strange strong student study sudden summer swim tail tall taste
+teach team ten test thick thirst thought throat thunder tiny together tongue tonight train travel trick
+trouble trust truth try twelve twenty twin type ugly uncle unless upon usual valley village visit
+voice wake war wash waste weather weird west whisper whole wife win wise woman wonder yard yellow zombie
+`.trim().split(/\s+/);

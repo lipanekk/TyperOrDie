@@ -20,11 +20,11 @@ const ROWS = [
 ];
 
 const FINGERS = {
-  lp:{name:'Levý malíček',hand:'L',type:'pinky'}, lr:{name:'Levý prsteníček',hand:'L',type:'ring'},
-  lm:{name:'Levý prostředníček',hand:'L',type:'middle'}, li:{name:'Levý ukazováček',hand:'L',type:'index'},
-  ri:{name:'Pravý ukazováček',hand:'R',type:'index'}, rm:{name:'Pravý prostředníček',hand:'R',type:'middle'},
-  rr:{name:'Pravý prsteníček',hand:'R',type:'ring'}, rp:{name:'Pravý malíček',hand:'R',type:'pinky'},
-  th:{name:'Palec',hand:'B',type:'thumb'}
+  lp:{name:'Left pinky',short:'L pinky',hand:'L',type:'pinky'}, lr:{name:'Left ring finger',short:'L ring',hand:'L',type:'ring'},
+  lm:{name:'Left middle finger',short:'L middle',hand:'L',type:'middle'}, li:{name:'Left index finger',short:'L index',hand:'L',type:'index'},
+  ri:{name:'Right index finger',short:'R index',hand:'R',type:'index'}, rm:{name:'Right middle finger',short:'R middle',hand:'R',type:'middle'},
+  rr:{name:'Right ring finger',short:'R ring',hand:'R',type:'ring'}, rp:{name:'Right pinky',short:'R pinky',hand:'R',type:'pinky'},
+  th:{name:'Thumb',short:'Thumb',hand:'B',type:'thumb'}
 };
 
 const KEYS = {};
