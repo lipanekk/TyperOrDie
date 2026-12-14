@@ -272,3 +272,44 @@ kbd{display:inline-block;min-width:1.9em;text-align:center;font:400 .92em/1.5 va
 .cmp b{display:block;font:400 17px/1 var(--pix);color:var(--dim);text-transform:uppercase;margin-bottom:4px}
 .kt .ktbox{margin-top:16px;padding:16px;background:#0b0708;border:1px solid #3a2527;border-radius:12px;font:400 20px/1.5 var(--mono)}
 .kt .ktbox p{margin:0}
+
+/* ===== Type the Code: terminal / editor look ===== */
+body.code-theme{--bg:#0a0f14;--bg2:#101821;--bg3:#16212d;--line:#1f2f3d;--ink:#d6e4ef;--dim:#7f95a8;--red:#12805f;--red2:#3ddc97;--acc:#ffcb6b;
+  --arc:'Space Mono',ui-monospace,Menlo,monospace;--pix:'Space Mono',ui-monospace,Menlo,monospace}
+body.code-theme::after{display:none}
+body.code-theme .top{background:rgba(10,15,20,.95)}
+body.code-theme .logo{text-transform:none;text-shadow:none;font:700 17px/1.2 var(--mono);letter-spacing:0}
+body.code-theme .logo::before{content:'$ ';color:var(--dim)}
+body.code-theme .logo::after{content:'_';color:var(--acc);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+body.code-theme .top nav a,body.code-theme .mute{font:400 15px/1 var(--mono)}
+body.code-theme .seg.lang span{font:400 14px/1 var(--mono)}
+body.code-theme .btn{font:700 16px/1.1 var(--mono);border-radius:6px;box-shadow:0 3px 0 #0a4d3a}
+body.code-theme .btn:active{box-shadow:0 1px 0 #0a4d3a}
+body.code-theme .btn.ghost{border-color:#2a3f52;box-shadow:none}
+body.code-theme .sec-h h2{font:700 clamp(28px,3.6vw,42px)/1.1 var(--mono)}
+body.code-theme .sec-h h2::before{content:'~/ ';color:var(--red2)}
+body.code-theme .lvl{border-radius:8px}
+body.code-theme .lvl:hover{border-color:#2f6a58}
+body.code-theme .ctask{background:var(--bg2)}
+body.code-theme .ctask::before{content:'● ● ●';display:block;padding:6px 10px;font-size:10px;letter-spacing:3px;color:#3a4d5d;background:#0c131a;border-bottom:1px solid var(--line)}
+body.code-theme .ctask pre{color:#9fe3c4}
+body.code-theme .tb{background:#070b0f;border-color:#1f2f3d;border-radius:8px;color:var(--ink)}
+body.code-theme .tb i.ok{color:#4f6b5f}
+body.code-theme .tb i.fix{color:#ff8a65}
+body.code-theme .tb i.cur{background:var(--red2);color:#04140d;box-shadow:0 0 14px rgba(61,220,151,.45)}
+body.code-theme .tb i.cur.bad{background:#ff5c70;color:#fff;box-shadow:0 0 18px rgba(255,92,112,.7)}
+body.code-theme .tb .xl{font:700 13px/1 var(--mono);color:var(--acc)}
+body.code-theme .tb .xl::before{content:'// '}
+body.code-theme .prog{background:#16212d}
+body.code-theme .prog i{background:var(--red2)}
+body.code-theme .stat b,body.code-theme .hud h1{font-family:var(--mono)}
+body.code-theme .card{border-color:#1f2f3d}
+body.code-theme .cpre,body.code-theme #mine{border-color:#1f2f3d;background:#070b0f}
+body.code-theme .foot{border-color:var(--line)}
+/* launcher: the second mode looks like a terminal window */
+.mode.code{border-color:#1f3a33}
+.mode.code h1{font-family:'Space Mono',ui-monospace,monospace;font-weight:700;text-transform:none;color:#3ddc97;text-shadow:0 0 18px rgba(61,220,151,.45);font-size:clamp(28px,4vw,48px)}
+.mode.code>img{filter:grayscale(1) brightness(.55) sepia(1) hue-rotate(95deg) saturate(2.2)}
+.mode.code .btn{background:#12805f;box-shadow:0 4px 0 #0a4d3a;font-family:'Space Mono',monospace;font-weight:700;border-radius:6px}
+.mode.code h1::before{content:'$ ';color:#7f95a8}

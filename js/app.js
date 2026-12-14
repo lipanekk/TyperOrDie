@@ -20,6 +20,7 @@ const LANG_NAME = {cz: 'Czech', en: 'English'};
 const C_WPM = '#c98a14', C_RAW = '#5b93d8', C_ERR = '#e93c50', C_SURF = '#1b1113';
 
 /* ---------- saved progress ---------- */
+const SITE_NAME = 'Type Arcade'; /* name of the whole site (homepage) */
 const STORE_KEY = 'type-or-die-v1';
 const store = {lessons:{}, free:{}, code:{}, cmode:'copy', mute:false, lang:'cz', fmode:'words', fwords:25, ftime:30};
 try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && typeof s === 'object') Object.assign(store, s); } catch (e) {}
@@ -485,7 +486,7 @@ function nextLessonN() {
 }
 /* the new homepage: two big buttons */
 function launcher() {
-  document.title = 'Type or Die';
+  document.title = SITE_NAME;
   const done = Object.keys(store.lessons).length, cdone = Object.keys(store.code).length;
   app.innerHTML = `<section class="launch"><div class="pair">
     <a class="mode" href="#lessons"><img src="img/hero.jpg" alt="Skeleton hands typing on a keyboard that glows red in a crypt">
@@ -846,6 +847,12 @@ function route() {
   stopPlay();
   onLang = null;
   if (keyOff) { keyOff(); keyOff = null; }
+  /* Type the Code has its own look (terminal / editor), Type or Die keeps the horror arcade */
+  const isCode = /^(code|keytest)/.test(decodeURIComponent(location.hash.slice(1)));
+  document.body.classList.toggle('code-theme', isCode);
+  const logo = $('.logo');
+  logo.textContent = isCode ? 'Type the Code' : (/^(lessons|lesson-|lekce-|free|volne)/.test(decodeURIComponent(location.hash.slice(1))) ? 'Type or Die' : SITE_NAME);
+  logo.setAttribute('href', '#' + (isCode ? 'code' : /^(lessons|lesson-|lekce-|free|volne)/.test(decodeURIComponent(location.hash.slice(1))) ? 'lessons' : ''));
   const h = decodeURIComponent(location.hash.slice(1));
   const m = h.match(/^(?:lesson|lekce)-(\d+)$/);
   if (m && LESSONS[m[1] - 1]) intro(LESSONS[m[1] - 1]);
