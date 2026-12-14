@@ -21,13 +21,15 @@ const C_WPM = '#c98a14', C_RAW = '#5b93d8', C_ERR = '#e93c50', C_SURF = '#1b1113
 
 /* ---------- saved progress ---------- */
 const STORE_KEY = 'type-or-die-v1';
-const store = {lessons:{}, free:{}, mute:false, lang:'cz', fmode:'words', fwords:25, ftime:30};
+const store = {lessons:{}, free:{}, code:{}, cmode:'copy', mute:false, lang:'cz', fmode:'words', fwords:25, ftime:30};
 try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && typeof s === 'object') Object.assign(store, s); } catch (e) {}
 if (!LANG_NAME[store.lang]) store.lang = 'cz';
 if (store.fmode !== 'time') store.fmode = 'words';
 if (!FWORDS.includes(store.fwords)) store.fwords = 25;
 if (!FTIME.includes(store.ftime)) store.ftime = 30;
 if (!store.free || typeof store.free !== 'object') store.free = {};
+if (!store.code || typeof store.code !== 'object') store.code = {};
+if (store.cmode !== 'memory') store.cmode = 'copy';
 const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) {} };
 
 /* ---------- sound ---------- */
@@ -123,7 +125,7 @@ function keysOf(chars) {
   const out = new Set();
   for (const c of chars) {
     const st = stepsFor(c); if (!st) continue;
-    for (const s of st) { out.add(s.key); if (s.shift) out.add(shiftKeyFor(s.key)); }
+    for (const s of st) { out.add(s.key); if (s.shift) out.add(shiftKeyFor(s.key)); if (s.opt) out.add(optKeyFor(s.key)); }
   }
   return out;
 }
@@ -202,6 +204,16 @@ function textHTML(chars) {
   if (word) html += `<span class="w">${word}</span>`;
   return html;
 }
+/* kód: každý znak je <i>, řádky jsou <div>; od explAt dál je věta s vysvětlením */
+function codeHTML(chars, explAt) {
+  let html = '<div class="ln">';
+  chars.forEach((c, i) => {
+    if (i === explAt) html += '</div><p class="xl">What it does</p><div class="ln expl">';
+    if (c === '\n') html += '<i class="nl">⏎</i></div><div class="ln">';
+    else html += `<i${c === ' ' ? ' class="sp"' : ''}>${esc(c)}</i>`;
+  });
+  return html + '</div>';
+}
 /* opts: text, onDone(result), limit (seconds, time mode), more() (more text for time mode) */
 function startPlay(opts) {
   stopPlay();
@@ -209,8 +221,9 @@ function startPlay(opts) {
   S = Object.assign({pos:0, errs:0, ok:0, t0:0, t1:0, bad:new Set(), twin:0, done:false, composing:false, log:[]}, opts);
   S.chars = [...S.text];
   const tb = $('#tb');
-  tb.innerHTML = textHTML(S.chars);
-  tb.classList.toggle('short', !S.limit && S.chars.length < 140);
+  tb.innerHTML = S.code ? codeHTML(S.chars, S.explAt == null ? -1 : S.explAt) : textHTML(S.chars);
+  tb.classList.toggle('code', !!S.code);
+  tb.classList.toggle('short', !!S.code || (!S.limit && S.chars.length < 140));
   S.spans = [...tb.querySelectorAll('i')];
   S.spans[0].classList.add('cur');
   tb.scrollTop = 0;
@@ -243,7 +256,8 @@ function flush() {
 }
 const elapsed = () => S.t0 ? (performance.now() - S.t0) / 1000 : 0;
 function typeChar(c) {
-  if (c === '\n' || c === '\r' || c === '\t' || S.done) return;
+  if (c === '\r') c = '\n';
+  if (c === '\t' || (c === '\n' && !S.code) || S.done) return;
   if (!S.t0) S.t0 = performance.now();
   if (S.limit && elapsed() >= S.limit) return finish();
   const exp = S.chars[S.pos];
@@ -256,6 +270,8 @@ function typeChar(c) {
     span.classList.add(S.bad.has(S.pos) ? 'fix' : 'ok');
     S.pos++;
     sClick();
+    /* auto-indent: after Enter the leading spaces of the next code line are filled in for you */
+    if (S.code && exp === '\n') while (S.chars[S.pos] === ' ') { S.spans[S.pos].classList.add('ok'); S.pos++; }
     if (S.limit && S.chars.length - S.pos < 200) moreText();
     if (S.pos >= S.chars.length) return finish();
     S.spans[S.pos].classList.add('cur');
@@ -288,12 +304,14 @@ function showNext() {
   const ids = [step.key];
   const f = KEYS[step.key].f;
   const active = new Set([f]);
-  let sh = null;
-  if (step.shift) { sh = shiftKeyFor(step.key); ids.push(sh); active.add(KEYS[sh].f); }
+  let sh = null, modLabel = '⇧', modName = 'Shift';
+  if (step.shift) sh = shiftKeyFor(step.key);
+  else if (step.opt) { sh = optKeyFor(step.key); modLabel = '⌥'; modName = 'Option'; }
+  if (sh) { ids.push(sh); active.add(KEYS[sh].f); }
   markNext(ids);
   const labels = Object.assign({}, HOME);
   labels[f] = step.key === 'sp' ? '␣' : step.key === 'dead' ? deadName(step.shift) : disp(KEYS[step.key].base);
-  if (sh) labels[KEYS[sh].f] = '⇧';
+  if (sh) labels[KEYS[sh].f] = modLabel;
   paintHands(labels, active);
   /* words only where it is not obvious: Shift and two-step letters */
   let h = '';
@@ -304,7 +322,7 @@ function showNext() {
       ? `<span>Now ${letterTxt}</span><span class="to">→ ${esc(ch)}</span>`
       : `<span>First <kbd>${deadName(d.shift)}</kbd>${d.shift ? ' (Shift + ´)' : ''}, then ${letterTxt}</span><span class="to">→ ${esc(ch)}</span>`;
   } else if (sh) {
-    h = `<span>Hold <kbd>⇧ Shift</kbd> with your ${FINGERS[KEYS[sh].f].name.toLowerCase()}</span>`;
+    h = `<span>Hold <kbd>${modLabel} ${modName}</kbd> with your ${FINGERS[KEYS[sh].f].name.toLowerCase()}</span>${step.opt ? `<span class="to">→ ${esc(ch)}</span>` : ''}`;
   }
   hint.innerHTML = h;
 }
@@ -465,6 +483,17 @@ function nextLessonN() {
   const l = LESSONS.find(l => !store.lessons[l.n]);
   return l ? l.n : null;
 }
+/* the new homepage: two big buttons */
+function launcher() {
+  document.title = 'Type or Die';
+  const done = Object.keys(store.lessons).length, cdone = Object.keys(store.code).length;
+  app.innerHTML = `<section class="launch"><div class="pair">
+    <a class="mode" href="#lessons"><img src="img/hero.jpg" alt="Skeleton hands typing on a keyboard that glows red in a crypt">
+      <div class="in"><h1>Type<br>or Die</h1><p>Learn to touch type. 14 lessons and free typing.</p><span class="btn big">Play</span><small>${done} of 14 lessons done</small></div></a>
+    <a class="mode code" href="#code"><img src="img/arena.jpg" alt="An underground arena full of skeletons">
+      <div class="in"><h1>Type<br>the Code</h1><p>Copy short Python programs and what they do.</p><span class="btn big">Play</span><small>${cdone} of ${CODE_TASKS.length} tasks done</small></div></a>
+  </div></section>`;
+}
 function home() {
   document.title = 'Type or Die';
   const nx = nextLessonN();
@@ -581,7 +610,7 @@ function lessonDone(l, r) {
     goal: `3 skulls need <b>${g.acc}%</b> accuracy and <b>${g.wpm} WPM</b> (words per minute, 1 word = 5 characters).`,
     buttons: `<button class="btn ghost" id="again" type="button">Again <small>R</small></button>
       ${next ? `<a class="btn" href="#lesson-${next.n}" data-enter>Next: Lesson ${next.n} <small>Enter</small></a>` : `<a class="btn" href="#free" data-enter>Enter the arena <small>Enter</small></a>`}
-      <a class="btn ghost" href="#" data-esc>Map</a>`,
+      <a class="btn ghost" href="#lessons" data-esc>Map</a>`,
     again: () => playLesson(l)
   });
 }
@@ -661,7 +690,7 @@ function free() {
   app.innerHTML = `<div class="freebg">
   ${playHTML(`Free typing <span id="rec"></span>`, ctrl, store.fmode === 'time')}
   ${boardHTML('')}</div>`;
-  $('#back').addEventListener('click', () => { location.hash = ''; });
+  $('#back').addEventListener('click', () => { location.hash = 'lessons'; });
   const ctrlEl = $('.ctrl');
   ctrlEl.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -699,7 +728,7 @@ function newFree(focus) {
       goal: `${mode} · ${LANG_NAME[lang]}. ${rec ? (prev ? `Old record: <b>${prev} WPM</b>.` : 'Your first record here.') : `Your record: <b>${prev} WPM</b>.`}`,
       buttons: `<button class="btn ghost" id="again" type="button">Again <small>R</small></button>
         <button class="btn" type="button" id="nextt" data-enter>New text <small>Enter</small></button>
-        <a class="btn ghost" href="#" data-esc>Map</a>`,
+        <a class="btn ghost" href="#lessons" data-esc>Map</a>`,
       again: () => { startPlay(Object.assign({}, run)); focusTrap(); }
     });
     $('#nextt').addEventListener('click', () => newFree(true));
@@ -709,15 +738,123 @@ function newFree(focus) {
   setVeil(document.activeElement !== trap);
 }
 
+/* ---------- Type the Code ---------- */
+const SPECIAL = /[^a-zA-Z0-9 \n]/g;
+const codeMode = () => store.cmode;
+function codeChars(t) { return [...new Set((t.code.match(SPECIAL) || []))]; }
+function codeList() {
+  document.title = 'Type the Code · Type or Die';
+  onLang = codeList;
+  app.innerHTML = `<section class="levels"><div class="wrap">
+    <div class="sec-h"><h2>Type the Code</h2><p>${Object.keys(store.code).length} of ${CODE_TASKS.length} tasks done · Python</p></div>
+    <p class="lead cl">Copy a short program and a sentence about what it does. Press Enter at the end of a line, the indent comes for free. Characters like <kbd>[</kbd> <kbd>{</kbd> <kbd>#</kbd> <kbd>'</kbd> need <kbd>⌥ Option</kbd>.</p>
+    <div class="ctrl">${seg('Mode', 'cmode', [['copy', 'Copy'], ['memory', 'From memory']], store.cmode)}<span class="note" id="cnote"></span></div>
+    <div class="grid cgrid">${CODE_TASKS.map((t, i) => {
+      const best = store.code[i + 1];
+      return `<a class="lvl ctask" href="#code-${i + 1}">${best ? skulls(best.s) : ''}
+        <div class="meta"><span class="no">Task ${i + 1}</span><pre>${esc(t.code)}</pre><div class="keys">${codeChars(t).map(c => `<kbd>${esc(c)}</kbd>`).join('')}</div></div></a>`;
+    }).join('')}</div></div></section>`;
+  const note = () => { $('#cnote').textContent = store.cmode === 'memory' ? 'You type the code, then write what it does yourself.' : 'You type the code and the sentence.'; };
+  note();
+  $('.ctrl').addEventListener('click', e => {
+    const b = e.target.closest('[data-cmode]'); if (!b) return;
+    store.cmode = b.dataset.cmode; save(); note();
+    $$('[data-cmode]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.cmode === store.cmode)));
+  });
+}
+function playCode(i) {
+  const t = CODE_TASKS[i - 1];
+  document.title = `Task ${i} · Type the Code`;
+  onLang = () => playCode(i);
+  const expl = store.lang === 'en' ? t.en : t.cz;
+  const memory = store.cmode === 'memory';
+  const ctrl = `<div class="ctrl">${seg('Mode', 'cmode', [['copy', 'Copy'], ['memory', 'From memory']], store.cmode)}</div>`;
+  app.innerHTML = playHTML(`Task ${i} <span>· Python</span>`, ctrl) + boardHTML('');
+  $('#back').addEventListener('click', () => { location.hash = 'code'; });
+  $('.ctrl').addEventListener('click', e => {
+    const b = e.target.closest('[data-cmode]'); if (!b) return;
+    store.cmode = b.dataset.cmode; save(); playCode(i);
+  });
+  bindPlayArea();
+  const text = memory ? t.code : t.code + '\n' + expl;
+  startPlay({code: true, text, explAt: memory ? null : t.code.length + 1, onDone: r => codeDone(i, t, expl, r, memory)});
+  focusTrap();
+  setVeil(document.activeElement !== trap);
+}
+function codeDone(i, t, expl, r, memory) {
+  const finishUp = () => {
+    const s = r.acc >= 97 ? 3 : r.acc >= 90 ? 2 : 1;
+    const prev = store.code[i];
+    store.code[i] = {s: Math.max(s, prev ? prev.s : 0), wpm: Math.max(r.wpm, prev ? prev.wpm : 0), acc: Math.max(r.acc, prev ? prev.acc : 0)};
+    save();
+    const next = CODE_TASKS[i];
+    showResult({
+      title: s === 3 ? 'Clean code' : s === 2 ? 'It runs' : 'Bugs everywhere', skulls: s, r,
+      goal: `3 skulls need <b>97%</b> accuracy. ${memory ? 'Speed and accuracy count the code only.' : 'Speed and accuracy count the code and the sentence.'}`,
+      buttons: `<button class="btn ghost" id="again" type="button">Again <small>R</small></button>
+        ${next ? `<a class="btn" href="#code-${i + 1}" data-enter>Next: Task ${i + 1} <small>Enter</small></a>` : `<a class="btn" href="#code" data-enter>All tasks <small>Enter</small></a>`}
+        <a class="btn ghost" href="#code" data-esc>Tasks</a>`,
+      again: () => playCode(i)
+    });
+  };
+  if (!memory) return finishUp();
+  /* from memory: write your own sentence, then compare with the model one */
+  trap.blur();
+  const m = document.createElement('div');
+  m.className = 'modal';
+  m.innerHTML = `<div class="card" role="dialog" aria-modal="true" aria-labelledby="xt">
+    <h2 id="xt">What does this code do?</h2>
+    <pre class="cpre">${esc(t.code)}</pre>
+    <textarea id="mine" rows="3" placeholder="Write it in your own words" autocomplete="off" spellcheck="false"></textarea>
+    <div class="btns"><button class="btn" id="chk" type="button">Check</button></div>
+  </div>`;
+  app.appendChild(m);
+  $('#mine', m).focus();
+  $('#chk', m).addEventListener('click', () => {
+    const mine = $('#mine', m).value.trim();
+    $('.card', m).innerHTML = `<h2>Compare</h2>
+      <pre class="cpre">${esc(t.code)}</pre>
+      <p class="cmp"><b>You wrote</b>${esc(mine || '(nothing)')}</p>
+      <p class="cmp"><b>Model answer</b>${esc(expl)}</p>
+      <div class="btns"><button class="btn" id="go" type="button" data-enter>Continue <small>Enter</small></button></div>`;
+    $('#go', m).addEventListener('click', () => { m.remove(); finishUp(); });
+    $('#go', m).focus();
+  });
+}
+
+/* ---------- keyboard test for the Option characters (#keytest) ---------- */
+let keyOff = null;
+function keytest() {
+  document.title = 'Key test · Type or Die';
+  app.innerHTML = `<section class="levels"><div class="wrap kt">
+    <h2>Key test</h2>
+    <p class="lead cl">Hold <kbd>⌥ Option</kbd> (and Shift if needed) and press a key. This shows what your keyboard really types, so we can fix the table in <code>js/layout.js</code> (OPTION_CHARS).</p>
+    <div class="ktbox" id="ktlist"><p>Press a key…</p></div></div></section>`;
+  const list = [];
+  const on = e => {
+    if (['Alt', 'Shift', 'Control', 'Meta'].includes(e.key)) return;
+    e.preventDefault();
+    list.unshift(`${e.altKey ? '⌥ ' : ''}${e.shiftKey ? '⇧ ' : ''}${e.code}  →  ${e.key}`);
+    $('#ktlist').innerHTML = list.slice(0, 14).map(x => `<p>${esc(x)}</p>`).join('');
+  };
+  document.addEventListener('keydown', on);
+  keyOff = () => document.removeEventListener('keydown', on);
+}
+
 /* ---------- routing ---------- */
 function route() {
   stopPlay();
   onLang = null;
+  if (keyOff) { keyOff(); keyOff = null; }
   const h = decodeURIComponent(location.hash.slice(1));
   const m = h.match(/^(?:lesson|lekce)-(\d+)$/);
   if (m && LESSONS[m[1] - 1]) intro(LESSONS[m[1] - 1]);
   else if (h === 'free' || h === 'volne-psani') free();
-  else home();
+  else if (h === 'lessons') home();
+  else if (h === 'code') codeList();
+  else if (/^code-\d+$/.test(h) && CODE_TASKS[+h.slice(5) - 1]) playCode(+h.slice(5));
+  else if (h === 'keytest') keytest();
+  else launcher();
   window.scrollTo(0, 0);
 }
 addEventListener('hashchange', route);

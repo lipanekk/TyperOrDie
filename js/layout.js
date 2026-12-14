@@ -52,7 +52,15 @@ addDead(ACUTE, false);
 addDead(CARON, true);
 CHAR_MAP['Ů'] = [{key:'ur', shift:false}]; /* vzácné, necháme bez Shiftu */
 
+/* Znaky přes Option (⌥). POZOR: přesné kombinace české iPad klávesnice je potřeba ověřit na iPadu stránkou #keytest.
+   Když něco nesedí, stačí opravit tuhle jedinou tabulku: znak -> id klávesy, ke které se drží Option. */
+const OPTION_CHARS = {'[':'f', ']':'g', '{':'b', '}':'n', '@':'v', '#':'x', '&':'c', '$':'ur', "'":'uc', '*':'dash', '^':'n6', '~':'n1'};
+for (const [ch, key] of Object.entries(OPTION_CHARS)) if (!CHAR_MAP[ch]) CHAR_MAP[ch] = [{key, shift:false, opt:true}];
+/* Enter (nový řádek) pro kód */
+CHAR_MAP['\n'] = [{key:'ent', shift:false}];
+
 function stepsFor(ch) { return CHAR_MAP[ch] || null; }
+function optKeyFor(keyId) { return FINGERS[KEYS[keyId].f].hand === 'L' ? 'opt2' : 'opt'; }
 function shiftKeyFor(keyId) {
   const f = FINGERS[KEYS[keyId].f];
   return f.hand === 'L' ? 'shr' : 'shl';
