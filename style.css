@@ -313,32 +313,3 @@ body.code-theme .foot{border-color:var(--line)}
 .mode.code>img{filter:grayscale(1) brightness(.55) sepia(1) hue-rotate(95deg) saturate(2.2)}
 .mode.code .btn{background:#12805f;box-shadow:0 4px 0 #0a4d3a;font-family:'Space Mono',monospace;font-weight:700;border-radius:6px}
 .mode.code h1::before{content:'$ ';color:#7f95a8}
-
-/* ===== Type the Code, round 2: calm, Monkeytype-like. No box around the text, no photo hands ===== */
-body.code-theme{--bg:#323437;--bg2:#2c2e31;--bg3:#3a3c40;--line:#3f4144;--ink:#d1d0c5;--dim:#646669;--acc:#e2b714;--red2:#e2b714;--red:#c9a010}
-body.code-theme .top{background:rgba(50,52,55,.96)}
-body.code-theme .btn{background:#e2b714;color:#2c2e31;box-shadow:none}
-body.code-theme .btn.ghost{background:transparent;color:var(--ink);border-color:#4a4c50}
-body.code-theme .seg button[aria-pressed="true"]{background:#e2b714;color:#2c2e31}
-body.code-theme .logo{color:#e2b714}
-body.code-theme .logo::after{color:#d1d0c5}
-body.code-theme .tbw{margin-top:8px}
-body.code-theme .tb,body.code-theme .tb.short,body.code-theme .tb.code.short{background:none;border:0;border-radius:0;padding:8px 4px;-webkit-mask-image:none;mask-image:none;box-shadow:none;max-height:none;height:auto;min-height:0;overflow:visible;font-size:clamp(22px,3vw,34px);line-height:1.75;cursor:text}
-body.code-theme .tb i{color:#646669}
-body.code-theme .tb i.ok{color:#d1d0c5}
-body.code-theme .tb i.fix{color:#d1d0c5;text-decoration:underline #ca4754}
-body.code-theme .tb i.bad{color:#ca4754}
-body.code-theme .tb i.cur,body.code-theme .tb i.cur.bad{background:none;color:#646669;box-shadow:inset 2px 0 0 #e2b714;animation:none}
-body.code-theme .tb i.cur.bad{color:#ca4754}
-body.code-theme .tb .ln.expl{font-size:.8em}
-body.code-theme .tb .xl{color:#646669}
-body.code-theme .prog{background:#3f4144;height:3px}
-body.code-theme .prog i{background:#e2b714}
-body.code-theme .veil{background:rgba(50,52,55,.88);color:#d1d0c5}
-body.code-theme .hand{display:none}
-body.code-theme .board{justify-content:center}
-body.code-theme .kb{opacity:.9}
-body.code-theme .ctask,body.code-theme .modal .card{background:var(--bg2)}
-body.code-theme .modal .card,body.code-theme .cpre,body.code-theme #mine{border-color:#3f4144;background:#2c2e31}
-body.code-theme .ctask::before{background:#2a2c2f;border-color:#3f4144}
-body.code-theme .ctask pre{color:#d1d0c5}
