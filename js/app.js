@@ -106,7 +106,7 @@ function markNext(ids) {
 const HAND_TIPS = {pinky:[4.5, 24.5], ring:[26, 9.5], middle:[46.5, 4], index:[72, 13], thumb:[93.5, 54.5]};
 const fid = (side, t) => t === 'thumb' ? 'th' : (side === 'L' ? 'l' : 'r') + t[0];
 function handHTML(side) {
-  return `<div class="hand ${side === 'L' ? 'left' : 'right'}" aria-hidden="true"><img src="img/hand.png" alt="" draggable="false">${Object.entries(HAND_TIPS).map(([t, [x, y]]) => {
+  return `<div class="hand ${side === 'L' ? 'left' : 'right'}" aria-hidden="true"><img src="img/${document.body.classList.contains('code-theme') ? 'hand-normal' : 'hand'}.png" alt="" draggable="false">${Object.entries(HAND_TIPS).map(([t, [x, y]]) => {
     const f = fid(side, t);
     return `<span class="dot" data-f="${f}" style="left:${side === 'L' ? x : 100 - x}%;top:${y}%">${esc(HOME[f])}</span>`;
   }).join('')}</div>`;
